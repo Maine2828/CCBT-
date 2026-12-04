@@ -597,6 +597,30 @@ function dynPeriods(type, opts={}){
   return p;
 }
 
+// Generate periods for a specific year (used when activeYear is outside CY/NY range)
+function periodsForOneYear(type, y, opts={}){
+  if(opts.singleYear && y !== (opts.startYear||CY)) return [];
+  const yy = String(y).slice(2);
+  const p = [];
+  if(type==="annual")    p.push(String(y));
+  if(type==="semester")  p.push(`Jan–Jun ${y}`, `Jul–Dec ${y}`);
+  if(type==="quarterly") QUARTERS.forEach(q => p.push(`${q} ${y}`));
+  if(type==="monthly")   MONTHS.forEach(m => p.push(`${m} ${yy}`));
+  if(type==="per stay")  p.push(`Stay 1 (${y})`, `Stay 2 (${y})`);
+  if(type==="4-year")    return []; // 4-year spans don't repeat annually
+  if(opts.endMonth && opts.endYear){
+    const endIdx = MONTHS.indexOf(opts.endMonth);
+    return p.filter(period => {
+      const parts = period.split(' ');
+      const m = parts[0]; const yy2 = parts[1];
+      const yr = 2000 + parseInt(yy2);
+      const mi = MONTHS.indexOf(m);
+      return yr < opts.endYear || (yr === opts.endYear && mi <= endIdx);
+    });
+  }
+  return p;
+}
+
 // ── Built-in cards ───────────────────────────────────────────────────────────
 const BUILTIN_CARDS = {
   hilton:{name:"Hilton Honors Aspire",short:"Aspire",color:"#1A6EBD",bg:"#EBF3FC",fee:550,builtin:true,benefits:[
@@ -1069,10 +1093,25 @@ function setYear(y){
 function periodsForYear(b){
   const ys=String(activeYear); const ys2=ys.slice(2);
   if(b.period==="4-year") return b.periods;
-  return b.periods.filter(p=>p.includes(ys)||p.endsWith(ys2));
+  // If activeYear is within the pre-generated range, filter normally
+  const inRange = b.periods.some(p=>p.includes(ys)||p.endsWith(ys2));
+  if(inRange) return b.periods.filter(p=>p.includes(ys)||p.endsWith(ys2));
+  // Otherwise generate periods for this year on the fly (e.g. 2028, 2029...)
+  return periodsForOneYear(b.period, activeYear, b._opts||{});
 }
 function toggle(id,period){const k=uk(id,period);if(used[k])delete used[k];else used[k]=true;saveUsed();scheduleNotifs();render()}
-function setCustom(id,val){const n=parseInt(val.replace(/\D/g,""),10);const yk=id+"_"+activeYear;if(!isNaN(n)&&n>0)customVals[yk]=n;else delete customVals[yk];saveCustom();render()}
+function setCustom(id,val){
+  const n=parseInt(val.replace(/\D/g,""),10);
+  const yk=id+"_"+activeYear;
+  if(!isNaN(n)&&n>0)customVals[yk]=n;else delete customVals[yk];
+  saveCustom();
+  // Update only the display amount label — don't full re-render (would steal focus on iOS)
+  const amt=customVals[yk]||0;
+  const amtEl=document.getElementById('custom_amt_'+id);
+  if(amtEl)amtEl.textContent=amt>0?'$'+amt+' est.':'set value';
+  // Update summary tiles only
+  refreshSummary();
+}
 function exportData(){
   const data={};
   for(let i=0;i<localStorage.length;i++){
@@ -1183,7 +1222,7 @@ function renderBenefit(b,cardKey){
   const usedN=visiblePeriods.filter(p=>used[uk(b.id,p)]).length;
   const pct=visiblePeriods.length?(usedN/visiblePeriods.length*100):0;
   const amtHTML=b.customizable
-    ?`<span class="b-amount muted">${amt>0?fmt(amt)+" est.":"set value"}</span>`
+    ?`<span class="b-amount muted" id="custom_amt_${b.id}">${amt>0?fmt(amt)+" est.":"set value"}</span>`
     :`<span class="b-amount">${fmt(amt)}</span>`;
   const customHTML=b.customizable?`<div class="custom-row">
     <span class="custom-lbl">Your redemption value</span>
@@ -1314,7 +1353,30 @@ function render(){
 
   // subtitle
   document.getElementById('cardSubtitle').textContent=keys.map(k=>cards[k].short).join(' · ');
-  document.getElementById('yearSwitcher').innerHTML=[CY,NY].map(y=>`<button class="year-btn ${activeYear===y?'active':''}" data-year="${y}" onclick="setYear(${y})">${y}</button>`).join('');
+  // Build year list: always include CY and NY, plus any year found in stored data
+  const dataYears=new Set([CY,NY]);
+  // scan used keys: format is "benefitId_period" where period contains a 2-digit year
+  Object.keys(used).forEach(k=>{
+    const m=k.match(/(19|20)(\d{2})$/);
+    if(m){const yr=parseInt('20'+m[2]);if(yr>=2024&&yr<=2040)dataYears.add(yr);}
+  });
+  // scan customVals: format is "benefitId_year"
+  Object.keys(customVals).forEach(k=>{
+    const m=k.match(/(\d{4})$/);
+    if(m){const yr=parseInt(m[1]);if(yr>=2024&&yr<=2040)dataYears.add(yr);}
+  });
+  // scan pointsData: format is "cardKey_year"
+  Object.keys(pointsData).forEach(k=>{
+    const m=k.match(/(\d{4})$/);
+    if(m){const yr=parseInt(m[1]);if(yr>=2024&&yr<=2040)dataYears.add(yr);}
+  });
+  // scan perUseData: format is "benefitId_year"
+  Object.keys(perUseData).forEach(k=>{
+    const m=k.match(/(\d{4})$/);
+    if(m){const yr=parseInt(m[1]);if(yr>=2024&&yr<=2040)dataYears.add(yr);}
+  });
+  const yearList=[...dataYears].sort((a,b)=>a-b);
+  document.getElementById('yearSwitcher').innerHTML=yearList.map(y=>`<button class="year-btn ${activeYear===y?'active':''}" data-year="${y}" onclick="setYear(${y})">${y}</button>`).join('');
   updateNotifBtn();
   updateApiKeyBtn();
 
