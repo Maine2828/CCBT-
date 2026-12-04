@@ -921,11 +921,12 @@ if(oldPK){
 }
 
 function savePoints(){try{localStorage.setItem(PK,JSON.stringify(pointsData))}catch{}}
-function getPoints(k){return pointsData[k]||{balance:0,redemptions:[]}}
+function pyk(k){return k+'_'+activeYear}
+function getPoints(k){return pointsData[pyk(k)]||{balance:0,redemptions:[]}}
 
 function setCurrentBalance(k,val){
-  if(!pointsData[k])pointsData[k]={balance:0,redemptions:[]};
-  pointsData[k].balance=parseInt(val)||0;
+  if(!pointsData[pyk(k)])pointsData[pyk(k)]={balance:0,redemptions:[]};
+  pointsData[pyk(k)].balance=parseInt(val)||0;
   savePoints();
   refreshSummary();
   const el=document.getElementById(`pts_summary_${k}`);
@@ -950,8 +951,8 @@ function addRedemption(k){
   const pts=parseInt(ptsEl?.value)||0;
   const dollars=parseFloat(dolEl?.value)||0;
   if(!pts&&!dollars)return;
-  if(!pointsData[k])pointsData[k]={earned:0,redemptions:[]};
-  pointsData[k].redemptions.push({
+  if(!pointsData[pyk(k)])pointsData[pyk(k)]={balance:0,redemptions:[]};
+  pointsData[pyk(k)].redemptions.push({
     id:Date.now(),
     date:dateEl?.value||'',
     desc:descEl?.value||'',
@@ -972,8 +973,8 @@ function addRedemption(k){
 }
 
 function deleteRedemption(k,id){
-  if(!pointsData[k])return;
-  pointsData[k].redemptions=pointsData[k].redemptions.filter(r=>r.id!==id);
+  if(!pointsData[pyk(k)])return;
+  pointsData[pyk(k)].redemptions=pointsData[pyk(k)].redemptions.filter(r=>r.id!==id);
   savePoints();
   refreshSummary();
   const logEl=document.getElementById(`pts_log_${k}`);
@@ -1046,7 +1047,8 @@ function allCards(){
 function cardKeys(){return Object.keys(allCards())}
 
 function uk(id,p){return id+"::"+p}
-function getAmt(b){return b.customizable?(customVals[b.id]||0):b.amount}
+function getAmt(b){if(!b.customizable)return b.amount;
+  return customVals[b.id+"_"+activeYear]||customVals[b.id]||0;}
 function cardTotal(k){const c=allCards()[k];return c.benefits.reduce((s,b)=>s+getAmt(b)*periodsForYear(b).length,0)}
 function cardClaimed(k){const c=allCards()[k];return c.benefits.reduce((s,b)=>s+periodsForYear(b).filter(p=>used[uk(b.id,p)]).length*getAmt(b),0)}
 function fmt(n){return"$"+Math.round(n).toLocaleString()}
@@ -1068,7 +1070,7 @@ function periodsForYear(b){
   return b.periods.filter(p=>p.includes(ys)||p.endsWith(ys2));
 }
 function toggle(id,period){const k=uk(id,period);if(used[k])delete used[k];else used[k]=true;saveUsed();scheduleNotifs();render()}
-function setCustom(id,val){const n=parseInt(val.replace(/\D/g,""),10);if(!isNaN(n)&&n>0)customVals[id]=n;else delete customVals[id];saveCustom();render()}
+function setCustom(id,val){const n=parseInt(val.replace(/\D/g,""),10);const yk=id+"_"+activeYear;if(!isNaN(n)&&n>0)customVals[yk]=n;else delete customVals[yk];saveCustom();render()}
 function resetAll(){if(!confirm("Reset all tracked benefits? This can't be undone."))return;used={};customVals={};hiddenCards=[];saveUsed();saveCustom();saveHidden();render()}
 
 function deleteCard(key){
@@ -1156,7 +1158,7 @@ function renderBenefit(b,cardKey){
   const customHTML=b.customizable?`<div class="custom-row">
     <span class="custom-lbl">Your redemption value</span>
     <div class="custom-input-wrap"><span class="custom-prefix">$</span>
-    <input class="custom-input" type="number" min="0" placeholder="e.g. 450" value="${customVals[b.id]||''}" oninput="setCustom('${b.id}',this.value)"/></div>
+    <input class="custom-input" type="number" min="0" placeholder="e.g. 450" value="${customVals[b.id+'_'+activeYear]||''}" oninput="setCustom('${b.id}',this.value)"/></div>
     <span class="custom-hint">varies by property</span></div>`:"";
   const periodsHTML=visiblePeriods.map(p=>{
     const isUsed=!!used[uk(b.id,p)];
