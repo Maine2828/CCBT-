@@ -401,6 +401,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,san
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
       <div class="footer-fees" id="footer-fees"></div>
       <button class="reset-btn" id="apiKeyBtn" onclick="openApiKeyModal()">⚙ API Key</button>
+      <button class="reset-btn" onclick="exportData()">⬆ Export</button>
+      <button class="reset-btn" onclick="importData()">⬇ Import</button>
       <button class="reset-btn" onclick="resetAll()">Reset all</button>
     </div>
   </div>
@@ -1071,6 +1073,34 @@ function periodsForYear(b){
 }
 function toggle(id,period){const k=uk(id,period);if(used[k])delete used[k];else used[k]=true;saveUsed();scheduleNotifs();render()}
 function setCustom(id,val){const n=parseInt(val.replace(/\D/g,""),10);const yk=id+"_"+activeYear;if(!isNaN(n)&&n>0)customVals[yk]=n;else delete customVals[yk];saveCustom();render()}
+function exportData(){
+  const data={};
+  for(let i=0;i<localStorage.length;i++){
+    const k=localStorage.key(i);
+    if(k&&k.startsWith('ccbt')||k&&k.startsWith('cbt'))data[k]=localStorage.getItem(k);
+  }
+  const json=JSON.stringify(data);
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(json).then(()=>alert('Data copied to clipboard!\nGo to the new version and tap Import.'));
+  } else {
+    prompt('Copy this data (select all, copy):', json);
+  }
+}
+
+function importData(){
+  const json=prompt('Paste exported data here:');
+  if(!json)return;
+  try{
+    const data=JSON.parse(json);
+    let count=0;
+    Object.keys(data).forEach(k=>{localStorage.setItem(k,data[k]);count++;});
+    alert('Imported '+count+' items! Reloading...');
+    location.reload();
+  } catch(e){
+    alert('Invalid data. Please try copying again from the old version.');
+  }
+}
+
 function resetAll(){if(!confirm("Reset all tracked benefits? This can't be undone."))return;used={};customVals={};hiddenCards=[];saveUsed();saveCustom();saveHidden();render()}
 
 function deleteCard(key){
